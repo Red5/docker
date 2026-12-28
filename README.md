@@ -11,7 +11,9 @@ Each Red5 release is published with these tags (shown for 2.2.0):
 * `2.2.0` - exact release
 * `2.2` - latest patch of the minor series
 * `2` - latest release of the major version
-* `latest` - most recent release, currently Red5 2.2.0 + JDK 25
+* `latest` - highest released version, currently Red5 2.3.1 + JDK 25
+
+A release of an older line, such as 2.0.x, only updates its own version and minor tags.
 
 Pin an exact version for reproducible deployments.
 
