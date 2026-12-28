@@ -26,6 +26,9 @@ jobs:
       major-version: ${{ steps.split.outputs.major }}
       minor-version: ${{ steps.split.outputs.minor }}
       patch-version: ${{ steps.split.outputs.patch }}
+      newest-of-minor: ${{ steps.newest.outputs.minor }}
+      newest-of-major: ${{ steps.newest.outputs.major }}
+      newest: ${{ steps.newest.outputs.overall }}
     steps:
       - name: Retrieve version parts
         id: split
@@ -42,6 +45,28 @@ jobs:
             echo "minor=${BASH_REMATCH[2]}"
             echo "patch=${BASH_REMATCH[3]}"
           } >> "$GITHUB_OUTPUT"
+      # a release of an older line must not take over the tags of a newer one
+      - name: Find the tags this version may move
+        id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAJOR: ${{ steps.split.outputs.major }}
+          MINOR: ${{ steps.split.outputs.minor }}
+          PATCH: ${{ steps.split.outputs.patch }}
+        run: |
+          version="$MAJOR.$MINOR.$PATCH"
+          released=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select((.draft or .prerelease) | not) | .tag_name | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$")) | ltrimstr("v")')
+          is_newest() {
+            local newest
+            newest=$(printf '%s\n' "$released" "$version" | grep -E "^$1" | sort -V | tail -n 1)
+            [ "$newest" = "$version" ] && echo true || echo false
+          }
+          {
+            echo "minor=$(is_newest "$MAJOR[.]$MINOR[.]")"
+            echo "major=$(is_newest "$MAJOR[.]")"
+            echo "overall=$(is_newest "[0-9]")"
+          } | tee -a "$GITHUB_OUTPUT"
 
   push-docker-image:
     if: github.repository == 'Red5/red5-server'
@@ -75,6 +100,6 @@ jobs:
           push: true
           tags: |
             ${{ secrets.dockerhub-repository }}:${{ env.RED5_VERSION }}
-            ${{ secrets.dockerhub-repository }}:${{ needs.retrieve-version-parts.outputs.major-version }}
-            ${{ secrets.dockerhub-repository }}:${{ needs.retrieve-version-parts.outputs.major-version }}.${{ needs.retrieve-version-parts.outputs.minor-version }}
-            ${{ secrets.dockerhub-repository }}:latest
+            ${{ needs.retrieve-version-parts.outputs.newest-of-minor == 'true' && format('{0}:{1}.{2}', secrets.dockerhub-repository, needs.retrieve-version-parts.outputs.major-version, needs.retrieve-version-parts.outputs.minor-version) || '' }}
+            ${{ needs.retrieve-version-parts.outputs.newest-of-major == 'true' && format('{0}:{1}', secrets.dockerhub-repository, needs.retrieve-version-parts.outputs.major-version) || '' }}
+            ${{ needs.retrieve-version-parts.outputs.newest == 'true' && format('{0}:latest', secrets.dockerhub-repository) || '' }}
